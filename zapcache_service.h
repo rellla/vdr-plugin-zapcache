@@ -43,6 +43,15 @@
  * }
  * @endcode
  *
+ * A plugin, which shows a selectable channel list or EPG (e.g. an EPG grid),
+ * reports the channel of the selected entry, so it is tuned ahead, and 0, when
+ * the selection ends (e.g. its OSD is closed):
+ *
+ * @code
+ * int channelNumber = channel->Number();
+ * cPluginManager::CallFirstService(ZAPCACHE_SELECT_V1_0, &channelNumber);
+ * @endcode
+ *
  * The header can be included by C code, too (e.g. the decoder of an output
  * plugin).
  */
@@ -145,6 +154,17 @@ struct ZapCacheService_v1_0 {
 
 /** the id of the query of the channels, which are received ahead (version 1.0) */
 #define ZAPCACHE_CHANNELS_V1_0 "ZapCache-Channels-v1.0"
+
+/**
+ * the id of the report of the selected channel (version 1.0)
+ *
+ * The data is a pointer to an int: the number of the channel, which is selected
+ * in the calling plugin, or 0, if the selection ended. The channel is tuned ahead,
+ * if the selection doesn't change for 0.5s. A channel switch ends the selection.
+ * Repeated calls with the same number don't change anything, so a plugin may
+ * call it after every key press.
+ */
+#define ZAPCACHE_SELECT_V1_0 "ZapCache-Select-v1.0"
 
 /** max. number of the channels, which are received ahead */
 #define ZAPCACHE_MAX_CHANNELS 4

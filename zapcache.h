@@ -146,7 +146,9 @@ private:
  *
  * While a channel number is entered, the entered channel is received, too (on a
  * free device or on a device of the neighbour channels, which aren't neighbours
- * after the switch anymore), so the switch may start with its buffer, too.
+ * after the switch anymore), so the switch may start with its buffer, too. The
+ * same applies to a channel, which is selected in another plugin (e.g. an EPG
+ * grid, see ChannelSelected()).
  *
  * The receivers are released after a time without key press, so VDR's EPG scan
  * (which starts 60s after the last key press) can use the devices. The next key
@@ -201,6 +203,7 @@ public:
 	int Mode(void) const { return m_mode; }                       ///< the current mode (enum Mode)
 	void ChannelSwitched(int);
 	void ChannelEntered(int);
+	void ChannelSelected(int);
 	void MainThreadHook(int, const sZapCacheSetup &);
 	void Clear(void);
 
@@ -214,11 +217,12 @@ public:
 
 private:
 	static constexpr int PREPARE_DELAY_MS = 500;   ///< delay after a channel switch (the live view gets the tuner first)
+	static constexpr int SELECT_DELAY_MS = 500;    ///< delay of the tuning of a selected channel (it may be skipped)
 	static constexpr int SPLICE_TIMEOUT_MS = 3000; ///< max. time from a channel switch until the transfer plays its first packet
 	static constexpr int PLAY_RETRIES = 20;        ///< max. number of retries for a buffered packet (like cTransfer)
 	static constexpr int PLAY_RETRY_WAIT_MS = 5;   ///< time between two retries
 	static constexpr int MAX_RECEIVERS = 2;        ///< zap direction and opposite direction
-	static constexpr int ALL_RECEIVERS = MAX_RECEIVERS + 2; ///< with the receivers of the live channel and of the entered channel
+	static constexpr int ALL_RECEIVERS = MAX_RECEIVERS + 2; ///< with the receivers of the live channel and of the entered or selected channel
 	static constexpr int RELEASE_TIMES = 5;        ///< number of the release times (zapcache.Release)
 	static constexpr int MAX_DELAYS = 5;           ///< number of the max. delays (zapcache.MaxDelay)
 
@@ -234,9 +238,12 @@ private:
 	int m_armedFromChannel = 0;              ///< live channel before the channel switch (its packets may still be played)
 	cTimeMs m_spliceTimer;                   ///< keeps the receiver of the new live channel until the splice
 	cZapReceiver *m_pLive = nullptr;         ///< receiver of the live channel (ZAP_AHEAD_BOTH), it keeps its buffer after a switch
-	cZapReceiver *m_pEntered = nullptr;      ///< receiver of the channel, whose number is entered
+	cZapReceiver *m_pEntered = nullptr;      ///< receiver of the channel, whose number is entered or which is selected
 	int m_enteredChannel = 0;                ///< number of the channel, which is entered (0: none)
 	bool m_enterPending = false;             ///< the entered channel changed, it has to be tuned
+	int m_selectedChannel = 0;               ///< number of the channel, which is selected in another plugin (0: none)
+	bool m_selectPending = false;            ///< the selected channel changed, it has to be tuned
+	cTimeMs m_selectTimer;                   ///< delays the tuning of the selected channel
 	std::atomic<int> m_mode = ZAP_AHEAD_OFF; ///< current mode (enum Mode)
 	bool m_cam = false;                      ///< encrypted channels are received with a CAM (main thread only)
 	std::atomic<bool> m_syncAudio = true;    ///< start a switch with synchronous audio (zapcache.SyncAudio)

@@ -359,9 +359,11 @@ void cZapCache::ChannelSwitched(int channelNum)
 	m_preparePending = true;
 	m_prepareTimer.Set(PREPARE_DELAY_MS);
 
-	// the channel entry is done
+	// the channel entry is done, the selection is the live channel now
 	m_enteredChannel = 0;
 	m_enterPending = false;
+	m_selectedChannel = 0;
+	m_selectPending = false;
 
 	// a switch to the same channel: Splice() can't tell its packets from the ones before
 	if (channelNum == m_armedFromChannel)
@@ -393,6 +395,37 @@ void cZapCache::ChannelEntered(int channelNum)
 
 	// the entry ended (the switch follows or it was cancelled)
 	if (!channelNum) {
+		m_preparePending = true;
+		m_prepareTimer.Set(PREPARE_DELAY_MS);
+		m_selectPending = m_selectedChannel != 0;
+	}
+}
+
+/**
+ * Report the channel, which is selected in another plugin
+ *
+ * E.g. an EPG grid reports the channel of the selected entry, a switch to it
+ * is likely. The channel is tuned ahead like an entered channel number, but
+ * only, if the selection doesn't change within SELECT_DELAY_MS (so quickly
+ * skipped channels aren't tuned). If the selection ends or returns to the live
+ * channel, the neighbour channels are tuned again. A channel switch ends the
+ * selection, too.
+ *
+ * @param channelNum     the selected channel number (0: the selection ended)
+ */
+void cZapCache::ChannelSelected(int channelNum)
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+
+	if (channelNum < 0 || channelNum == m_selectedChannel)
+		return;
+
+	m_selectedChannel = channelNum;
+	m_selectPending = channelNum != 0;
+	m_selectTimer.Set(SELECT_DELAY_MS);
+
+	// the selection ended or returned to the live channel
+	if (!channelNum || channelNum == m_liveChannel) {
 		m_preparePending = true;
 		m_prepareTimer.Set(PREPARE_DELAY_MS);
 	}
@@ -500,6 +533,8 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 			m_spliceArmed = false;
 			m_enteredChannel = 0;
 			m_enterPending = false;
+			m_selectedChannel = 0;
+			m_selectPending = false;
 			hasReceivers = HasReceivers();
 		}
 		if (hasReceivers)
@@ -524,6 +559,7 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 					m_spliceArmed = false;
 					m_enteredChannel = 0;
 					m_enterPending = false;
+					m_selectPending = false;
 					hasReceivers = HasReceivers();
 				}
 				if (hasReceivers) {
@@ -545,18 +581,25 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_preparePending = true;
 		m_prepareTimer.Set(0);
+		m_selectPending = m_selectedChannel != 0;
 	}
 
-	// a channel number is entered: tune the entered channel, the neighbour
-	// channels are tuned after the switch (or after a cancelled entry)
+	// a channel number is entered or another channel than the live channel is
+	// selected: tune this channel, the neighbour channels are tuned after the
+	// switch (or after a cancelled entry or the end of the selection). An
+	// entered number has priority.
 	int enteredChannel = 0;
 	bool entering;
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
 		if (m_enterPending)
 			enteredChannel = m_enteredChannel;
+		else if (!m_enteredChannel && m_selectPending && m_selectTimer.TimedOut()) {
+			enteredChannel = m_selectedChannel;
+			m_selectPending = false;
+		}
 		m_enterPending = false;
-		entering = m_enteredChannel != 0;
+		entering = m_enteredChannel || (m_selectedChannel && m_selectedChannel != m_liveChannel);
 	}
 	if (enteredChannel)
 		TuneEntered(enteredChannel);
@@ -899,7 +942,7 @@ void cZapCache::Prepare(int liveChannel, int previousChannel, int mode)
 }
 
 /**
- * Tune the channel, whose number is entered
+ * Tune the channel, whose number is entered or which is selected
  *
  * If no device is free, the devices of the neighbour channels are taken: they
  * aren't neighbours after the switch to the entered channel anymore. The tuner
@@ -908,7 +951,7 @@ void cZapCache::Prepare(int liveChannel, int previousChannel, int mode)
  *
  * Must be called by the main thread (see MainThreadHook()).
  *
- * @param channelNum    number of the entered channel
+ * @param channelNum    number of the entered or selected channel
  */
 void cZapCache::TuneEntered(int channelNum)
 {
@@ -947,7 +990,7 @@ void cZapCache::TuneEntered(int channelNum)
 		}
 
 		if (!device) {
-			dsyslog("zapcache: no free device for the entered channel %d (%s)", channel->Number(), channel->Name());
+			dsyslog("zapcache: no free device for the entered or selected channel %d (%s)", channel->Number(), channel->Name());
 			return;
 		}
 

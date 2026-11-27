@@ -215,11 +215,13 @@ static void ServiceSetOutputAvailable(bool available)
 }
 
 /**
- * Provide the service interface for an output device and the channels, which are received ahead
+ * Provide the service interface for an output device and the channels, which are received ahead,
+ * and get the channel, which is selected in another plugin
  *
- * @param id        ZAPCACHE_SERVICE_V1_0 or ZAPCACHE_CHANNELS_V1_0
- * @param data      ZapCacheService_v1_0, which gets the functions, or
- *                  ZapCacheChannels_v1_0, which gets the channels (nullptr: query only)
+ * @param id        ZAPCACHE_SERVICE_V1_0, ZAPCACHE_CHANNELS_V1_0 or ZAPCACHE_SELECT_V1_0
+ * @param data      ZapCacheService_v1_0, which gets the functions,
+ *                  ZapCacheChannels_v1_0, which gets the channels, or
+ *                  int with the selected channel number (nullptr: query only)
  *
  * @return          true, if the service is known
  */
@@ -240,6 +242,12 @@ bool cPluginZapcache::Service(const char *id, void *data)
 				channels->channels[channels->count++] = { r.channel, r.device, r.ready, r.radio };
 			}
 		}
+		return true;
+	}
+
+	if (!strcmp(id, ZAPCACHE_SELECT_V1_0)) {
+		if (data)
+			m_zapCache.ChannelSelected(*static_cast<const int *>(data));
 		return true;
 	}
 

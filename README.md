@@ -39,6 +39,11 @@ tuned ahead, too (on a free device or on a device of the neighbour channels).
 So the switch may start with its buffer, when the entry is done (by OK or by
 VDR's channel entry timeout).
 
+The same applies to a channel, which is selected in another plugin (e.g. the
+channel of the selected entry of an EPG grid, see the service
+`ZapCache-Select-v1.0` below). It is tuned ahead, if the selection doesn't
+change for 0.5s.
+
 ## Requirements
 
 - VDR 2.4 or later
@@ -173,6 +178,15 @@ Any plugin can query the channels, which are received ahead, with the service
 `ZapCache-Channels-v1.0` (e.g. a skin, which marks them in the channel list):
 their numbers, the receiving devices and if a switch to them can start with
 the buffer. See `zapcache_service.h`.
+
+A plugin, which shows a selectable channel list or EPG (e.g. an EPG grid),
+reports the channel of the selected entry with the service
+`ZapCache-Select-v1.0` (the data is a pointer to the channel number, 0 ends the
+selection, e.g. when its OSD is closed). The channel is tuned ahead, so a
+switch to it may start with its buffer:
+
+	int channelNumber = channel->Number();
+	cPluginManager::CallFirstService("ZapCache-Select-v1.0", &channelNumber);
 
 ## Tests
 

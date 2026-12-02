@@ -1,6 +1,16 @@
 VDR Plugin 'zapcache' Revision History
 --------------------------------------
 
+2026-12-02: Version 0.3.0
+
+- Service ZapCache-Select-v1.0: a plugin with a selectable channel list or EPG
+  (e.g. an EPG grid) reports the channel of the selected entry. It is tuned
+  ahead like an entered channel number, if the selection doesn't change for
+  0.5s, so a switch to it may start with its buffer. An entered channel
+  number has priority, a channel switch or the number 0 ends the selection.
+- The build uses C++17, if no standard is set in CXXFLAGS (e.g. for gcc 9).
+- The translations are sorted like xgettext sorts them.
+
 2026-10-31: Version 0.2.0
 
 - Service interface: the header can be included by C code, too. An output

@@ -103,7 +103,11 @@ change for 0.5s.
 		4 = 5s
 
 	zapcache.Cam = 0
-		0 = an encrypted channel is only tuned, not buffered
+		0 = an encrypted channel is only tuned (without its pids, so the CAM of
+		    the live view gets them after a switch to it), not buffered.
+		    Exception: with three tuners the receiver of the last live channel
+		    keeps its pids on the device of the transfer, so its CAM keeps
+		    decrypting it and a switch back starts with its buffer.
 		1 = an encrypted channel is received with a CAM (experimental): VDR
 		    selects the device and a CAM, which can decrypt the channel, like for
 		    a recording with the lowest priority (-98). A device, which is used

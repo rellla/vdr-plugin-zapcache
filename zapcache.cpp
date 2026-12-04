@@ -32,19 +32,27 @@
  *
  * The receiver gets the same pids as VDR's transfer receiver. Without a CAM
  * channel it doesn't pass a channel to cReceiver and has the lowest priority,
- * so no CAM is started for it.
+ * so no CAM is started for it. A tune only receiver gets no pids, it only
+ * keeps the device tuned.
  *
  * @param channel    channel to receive
  * @param device     device, which receives the channel
  * @param camChannel the channel, if a CAM of the device decrypts it (the caller
  *                   holds the channels lock)
+ * @param tuneOnly   receive no pids
  */
-cZapReceiver::cZapReceiver(const sZapChannel &channel, cDevice *device, const cChannel *camChannel)
+cZapReceiver::cZapReceiver(const sZapChannel &channel, cDevice *device, const cChannel *camChannel, bool tuneOnly)
 	: cReceiver(camChannel, camChannel ? CAM_PRIORITY : MINPRIORITY),
 	  m_channelNumber(channel.number),
 	  m_pDevice(device),
-	  m_vpid(channel.vpid)
+	  m_vpid(channel.vpid),
+	  m_tuneOnly(tuneOnly)
 {
+	if (tuneOnly) {
+		dsyslog("zapcache: tune channel %d (%s) on device %d", m_channelNumber, channel.name.c_str(), device->DeviceNumber() + 1);
+		return;
+	}
+
 	AddChannelPid(channel.vpid);
 	AddChannelPid(channel.ppid);
 	for (int pid : channel.apids) {
@@ -370,7 +378,8 @@ void cZapCache::ChannelSwitched(int channelNum)
 		m_spliceArmed = false;
 
 	// the new channel isn't buffered
-	if (!ReceiverFor(channelNum))
+	cZapReceiver *receiver = ReceiverFor(channelNum);
+	if (!receiver || !receiver->IsBuffering())
 		m_spliceArmed = false;
 }
 
@@ -717,7 +726,7 @@ cDevice *cZapCache::CamDevice(const cChannel *channel)
  *
  * An encrypted channel gets a device with a CAM (CamDevice()), if this is
  * enabled. Otherwise or without such a device, the channel is only tuned
- * (FreeDevice()), its scrambled packets aren't buffered.
+ * (FreeDevice(), see Attach()).
  *
  * @param channel       channel to receive
  * @param avoid         see FreeDevice()
@@ -783,6 +792,12 @@ int cZapCache::NumTuners(void)
  * it is tuned to its transponder already: so the CAM slot gets the pids of the
  * channel.
  *
+ * An encrypted channel without a CAM is only tuned, its receiver gets no pids:
+ * VDR tells the CAM slot of a device about a pid only, when the device starts
+ * to receive it (cDevice::AddPid()). If the zap receiver had the pids already,
+ * the CAM slot wouldn't decrypt the channel after a switch to it. Its scrambled
+ * packets can't be buffered anyway.
+ *
  * @param channel       channel to receive
  * @param device        device for the channel
  * @param cam           a CAM of the device decrypts the channel (see CamDevice())
@@ -800,7 +815,8 @@ cZapReceiver *cZapCache::Attach(const cChannel *channel, cDevice *device, bool c
 		return nullptr;
 	}
 
-	cZapReceiver *receiver = new cZapReceiver(sZapChannel::FromChannel(channel), device, cam ? channel : nullptr);
+	bool tuneOnly = channel->Ca() >= CA_ENCRYPTED_MIN && !cam && !camHasChannel;
+	cZapReceiver *receiver = new cZapReceiver(sZapChannel::FromChannel(channel), device, cam ? channel : nullptr, tuneOnly);
 	if (!device->AttachReceiver(receiver)) {
 		dsyslog("zapcache: can't attach the receiver for channel %d to device %d", channel->Number(), device->DeviceNumber() + 1);
 		delete receiver;
@@ -1052,7 +1068,7 @@ int cZapCache::Splice(const uchar *data, int audioAheadMs, int (*play)(void *, c
 			return -1;
 
 		cZapReceiver *receiver = ReceiverFor(currentChannel);
-		if (!receiver) {
+		if (!receiver || !receiver->IsBuffering()) {
 			m_spliceArmed = false;
 			return -1;
 		}

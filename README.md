@@ -131,6 +131,10 @@ change for 0.5s.
 		    15s. Some CAMs don't like the frequent channel changes, so it is off
 		    by default.
 
+	zapcache.Iptv = 0
+		0 = IPTV channels (source 'I' of the iptv plugin) aren't tuned ahead
+		1 = IPTV channels are tuned ahead
+
 ## Statistics
 
 The setup menu shows the received channels, how many switches started with a

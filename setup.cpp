@@ -46,6 +46,8 @@ bool sZapCacheSetup::Parse(const char *name, const char *value)
 		encrypted = atoi(value);
 	else if (!strcasecmp(name, "Cam"))
 		cam = atoi(value);
+	else if (!strcasecmp(name, "Iptv"))
+		iptv = atoi(value);
 	else
 		return false;
 
@@ -163,6 +165,7 @@ void cMenuSetupZapcache::Create(void)
 		Add(new cMenuEditBoolItem(tr(" Tune encrypted channels"), &m_data.encrypted, trVDR("no"), trVDR("yes")));
 		if (m_data.encrypted)
 			Add(new cMenuEditBoolItem(tr("  Buffer encrypted channels (CAM)"), &m_data.cam, trVDR("no"), trVDR("yes")));
+		Add(new cMenuEditBoolItem(tr(" Tune IPTV channels"), &m_data.iptv, trVDR("no"), trVDR("yes")));
 	}
 
 	// statistics
@@ -259,4 +262,5 @@ void cMenuSetupZapcache::Store(void)
 	store("MaxDelay", m_pSetup->maxDelay, m_data.maxDelay);
 	store("Encrypted", m_pSetup->encrypted, m_data.encrypted);
 	store("Cam", m_pSetup->cam, m_data.cam);
+	store("Iptv", m_pSetup->iptv, m_data.iptv);
 }

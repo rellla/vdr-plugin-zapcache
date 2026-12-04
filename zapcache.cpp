@@ -17,6 +17,7 @@
 #include <vdr/device.h>
 #include <vdr/remote.h>
 #include <vdr/skins.h>
+#include <vdr/sources.h>
 #include <vdr/transfer.h>
 
 #include "setup.h"
@@ -514,6 +515,7 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 	int releaseSeconds = ReleaseSeconds(setup.release);
 	bool cam = setup.cam;
 	bool encrypted = setup.encrypted;
+	bool iptv = setup.iptv;
 
 	// the time of the frame corrections may be over without a correction
 	if (m_correctionWindow) {
@@ -525,10 +527,11 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 	m_syncAudio = setup.syncAudio;
 	m_maxDelayMs = MaxDelayMs(setup.maxDelay);
 
-	// tune the channels again with or without CAM and encrypted channels
-	if (cam != m_cam || encrypted != m_encrypted) {
+	// tune the channels again with or without CAM, encrypted and IPTV channels
+	if (cam != m_cam || encrypted != m_encrypted || iptv != m_iptv) {
 		m_cam = cam;
 		m_encrypted = encrypted;
+		m_iptv = iptv;
 		Clear();
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_spliceArmed = false;
@@ -668,7 +671,8 @@ const cChannel *cZapCache::Neighbour(const cChannels *channels, const cChannel *
  * Check, if a channel may be tuned ahead
  *
  * A channel without video and audio pids isn't tuned. Encrypted channels
- * may be excluded (zapcache.Encrypted).
+ * (zapcache.Encrypted) and IPTV channels (zapcache.Iptv, source 'I' of the
+ * iptv plugin) may be excluded.
  *
  * @param channel       channel to check (may be nullptr)
  *
@@ -680,6 +684,9 @@ bool cZapCache::TuneAhead(const cChannel *channel) const
 		return false;
 
 	if (!m_encrypted && channel->Ca() >= CA_ENCRYPTED_MIN)
+		return false;
+
+	if (!m_iptv && cSource::IsType(channel->Source(), 'I'))
 		return false;
 
 	return true;

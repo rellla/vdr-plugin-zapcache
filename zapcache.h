@@ -147,8 +147,8 @@ private:
  * An encrypted channel is only tuned, its receiver gets no pids. With
  * zapcache.Cam its receiver gets a CAM like a recording with the lowest
  * priority, if a CAM can decrypt it on a device, which isn't used by the live
- * view or a recording (see CamDevice()). Encrypted channels may be excluded
- * from the zap cache (see TuneAhead()).
+ * view or a recording (see CamDevice()). Encrypted channels and IPTV channels
+ * may be excluded from the zap cache (see TuneAhead()).
  *
  * While a channel number is entered, the entered channel is received, too (on a
  * free device or on a device of the neighbour channels, which aren't neighbours
@@ -253,6 +253,7 @@ private:
 	std::atomic<int> m_mode = ZAP_AHEAD_OFF; ///< current mode (enum Mode)
 	bool m_cam = false;                      ///< encrypted channels are received with a CAM (main thread only)
 	bool m_encrypted = true;                 ///< encrypted channels are tuned ahead (main thread only)
+	bool m_iptv = false;                     ///< IPTV channels are tuned ahead (main thread only)
 	std::atomic<bool> m_syncAudio = true;    ///< start a switch with synchronous audio (zapcache.SyncAudio)
 	std::atomic<int> m_maxDelayMs = 2000;    ///< max. delay of a start with synchronous audio (zapcache.MaxDelay)
 

@@ -340,6 +340,7 @@ void cZapCache::ChannelSwitchStarted(void)
 
 	m_armedFromChannel = cDevice::CurrentChannel();
 	m_spliceArmed = HasReceivers();
+	m_splicePolled = false;
 	m_spliceTimer.Set(SPLICE_TIMEOUT_MS);
 
 	// statistics (the corrections of the last switch count, if their time is over)
@@ -627,7 +628,12 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 		if (!m_preparePending || !m_prepareTimer.TimedOut())
 			return;
 
-		// the receiver of the new live channel is needed, until the transfer plays its first packet
+		// the receiver of the new live channel is needed, until the transfer plays its first packet,
+		// but only, if the output device splices (it asks for the splice with every packet)
+		if (m_spliceArmed && !m_splicePolled) {
+			m_spliceArmed = false;
+			dsyslog("zapcache: the output device doesn't start the switch with the buffered packets");
+		}
 		if (m_spliceArmed && !m_spliceTimer.TimedOut())
 			return;
 
@@ -1045,6 +1051,24 @@ void cZapCache::TuneEntered(int channelNum)
 
 	std::lock_guard<std::mutex> lock(m_mutex);
 	m_pEntered = receiver;
+}
+
+/**
+ * Check, if a channel switch may start with the buffered packets
+ *
+ * Called by the output device (through the service interface) with every packet,
+ * which the transfer plays. If it doesn't ask within PREPARE_DELAY_MS after a
+ * channel switch (e.g. an output device without the service interface or one,
+ * which doesn't splice in its current mode), the neighbour channels are tuned
+ * at once instead of after SPLICE_TIMEOUT_MS (see MainThreadHook()).
+ *
+ * @return              true, if the splice is armed
+ */
+bool cZapCache::SpliceArmed(void)
+{
+	m_splicePolled = true;
+
+	return m_spliceArmed;
 }
 
 /**

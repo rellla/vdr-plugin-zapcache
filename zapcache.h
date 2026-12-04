@@ -218,7 +218,7 @@ public:
 	void GetStats(sStats *);
 	void ResetStats(void);
 
-	bool SpliceArmed(void) const { return m_spliceArmed; }   ///< true, if a channel switch may start with the buffered packets
+	bool SpliceArmed(void);
 	int Splice(const uchar *, int, int (*)(void *, const uchar *, int), void *);
 
 private:
@@ -241,6 +241,7 @@ private:
 	cTimeMs m_prepareTimer;                  ///< delays the tuning of the next channel after a channel switch
 	int m_direction = 1;                     ///< zap direction (1: up, -1: down)
 	std::atomic<bool> m_spliceArmed = false; ///< a channel switch may start with the buffered packets
+	std::atomic<bool> m_splicePolled = false; ///< the output device asked for the splice since the start of the channel switch
 	int m_armedFromChannel = 0;              ///< live channel before the channel switch (its packets may still be played)
 	cTimeMs m_spliceTimer;                   ///< keeps the receiver of the new live channel until the splice
 	cZapReceiver *m_pLive = nullptr;         ///< receiver of the live channel (ZAP_AHEAD_BOTH), it keeps its buffer after a switch

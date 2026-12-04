@@ -102,6 +102,11 @@ change for 0.5s.
 		3 = 3s
 		4 = 5s
 
+	zapcache.Encrypted = 1
+		0 = encrypted channels aren't tuned ahead (e.g. if the CAM or the softcam
+		    doesn't like it)
+		1 = encrypted channels are tuned ahead (see zapcache.Cam)
+
 	zapcache.Cam = 0
 		0 = an encrypted channel is only tuned (without its pids, so the CAM of
 		    the live view gets them after a switch to it), not buffered.

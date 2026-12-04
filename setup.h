@@ -32,6 +32,7 @@ struct sZapCacheSetup {
 	int release = 2;        ///< release the devices without key press (see cZapCache::ReleaseSeconds())
 	int syncAudio = 1;      ///< start a channel switch with synchronous audio
 	int maxDelay = 2;       ///< max. delay of a start with synchronous audio (see cZapCache::MaxDelayMs())
+	int encrypted = 1;      ///< tune encrypted channels ahead
 	int cam = 0;            ///< receive encrypted channels with a CAM
 
 	bool Parse(const char *, const char *);

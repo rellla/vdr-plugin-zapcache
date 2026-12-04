@@ -54,8 +54,11 @@ msgstr " Mit synchronem Ton starten"
 msgid "  Max. delay"
 msgstr "  Max. Verzögerung"
 
-msgid " Buffer encrypted channels (CAM)"
-msgstr " Verschlüsselte Sender puffern (CAM)"
+msgid " Tune encrypted channels"
+msgstr " Verschlüsselte Sender vorab tunen"
+
+msgid "  Buffer encrypted channels (CAM)"
+msgstr "  Verschlüsselte Sender puffern (CAM)"
 
 msgid "Statistics"
 msgstr "Statistik"

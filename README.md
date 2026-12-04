@@ -175,6 +175,11 @@ buffered packets, which precede the first packet of the new channel, are
 played without a gap and without a duplicate packet. Only the output device
 can do this, because every packet of the transfer passes cDevice::PlayTs().
 
+An output device, which doesn't splice in a mode (e.g. without its fast channel
+switch), doesn't call SpliceArmed() then. If it isn't called within 0.5s after
+a channel switch, the neighbour channels are tuned at once (otherwise the zap
+cache keeps the receiver of the new channel for the splice up to 3s).
+
 Optional calls:
 - SetOutputAvailable(false), while the output device can't use the zap cache
   (e.g. detached or pip shown),

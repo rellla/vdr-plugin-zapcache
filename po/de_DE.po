@@ -60,6 +60,9 @@ msgstr " Verschlüsselte Sender vorab tunen"
 msgid "  Buffer encrypted channels (CAM)"
 msgstr "  Verschlüsselte Sender puffern (CAM)"
 
+msgid " Tune IPTV channels"
+msgstr " IPTV-Sender vorab tunen"
+
 msgid "Statistics"
 msgstr "Statistik"
 

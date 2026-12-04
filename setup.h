@@ -34,6 +34,7 @@ struct sZapCacheSetup {
 	int maxDelay = 2;       ///< max. delay of a start with synchronous audio (see cZapCache::MaxDelayMs())
 	int encrypted = 1;      ///< tune encrypted channels ahead
 	int cam = 0;            ///< receive encrypted channels with a CAM
+	int iptv = 0;           ///< tune IPTV channels ahead
 
 	bool Parse(const char *, const char *);
 };

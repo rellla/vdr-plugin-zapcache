@@ -67,6 +67,9 @@ struct sZapChannel {
  * it gets the channel and a priority above the lowest one, so VDR decrypts it
  * on the device (a receiver with the lowest priority isn't decrypted).
  *
+ * The receiver of an encrypted channel without a CAM only keeps the device
+ * tuned, it receives no pids (see cZapCache::Attach()).
+ *
  * The packets since the last I-frame are kept in a cZapBuffer, so a channel
  * switch can start with them (see cZapCache::Splice()). A radio channel keeps
  * the audio of the last seconds.
@@ -77,12 +80,13 @@ class cZapReceiver : public cReceiver {
 public:
 	static constexpr int CAM_PRIORITY = MINPRIORITY + 1;   ///< priority of a receiver with a CAM (VDR decrypts it)
 
-	cZapReceiver(const sZapChannel &, cDevice *, const cChannel * = nullptr);
+	cZapReceiver(const sZapChannel &, cDevice *, const cChannel * = nullptr, bool = false);
 	virtual ~cZapReceiver(void);
 
 	int ChannelNumber(void) const { return m_channelNumber; }                ///< number of the received channel
 	cDevice *Device(void) const { return m_attached ? m_pDevice : nullptr; } ///< the receiving device (nullptr, if detached)
 	bool HasPid(int) const;
+	bool IsBuffering(void) const { return !m_tuneOnly; }                     ///< true, if the packets are buffered (false: the device is only tuned)
 	bool IsRadio(void) const { return !m_vpid; }                             ///< true, if a radio channel is received
 	bool IsTaken(void);
 	void Info(int *, bool *);
@@ -99,6 +103,7 @@ private:
 	std::vector<int> m_pids;                ///< received pids
 	std::vector<int> m_audioPids;           ///< received audio pids
 	int m_vpid;                             ///< video pid (0: radio channel, only the audio is buffered)
+	bool m_tuneOnly;                        ///< no pids are received, the device is only tuned
 
 	std::mutex m_mutex;                     ///< protects the members below (receiver thread and Take())
 	cFrameDetector m_frameDetector;         ///< detects the frames of the video pid
@@ -139,7 +144,7 @@ private:
  * whose synchronous audio is buffered, too, so the audio doesn't have to be
  * waited for.
  *
- * An encrypted channel is only tuned, its scrambled packets aren't buffered. With
+ * An encrypted channel is only tuned, its receiver gets no pids. With
  * zapcache.Cam its receiver gets a CAM like a recording with the lowest
  * priority, if a CAM can decrypt it on a device, which isn't used by the live
  * view or a recording (see CamDevice()).

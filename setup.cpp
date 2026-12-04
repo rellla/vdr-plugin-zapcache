@@ -42,6 +42,8 @@ bool sZapCacheSetup::Parse(const char *name, const char *value)
 		syncAudio = atoi(value);
 	else if (!strcasecmp(name, "MaxDelay"))
 		maxDelay = std::clamp(atoi(value), 0, 4);
+	else if (!strcasecmp(name, "Encrypted"))
+		encrypted = atoi(value);
 	else if (!strcasecmp(name, "Cam"))
 		cam = atoi(value);
 	else
@@ -158,7 +160,9 @@ void cMenuSetupZapcache::Create(void)
 		Add(new cMenuEditBoolItem(tr(" Start with synchronous audio"), &m_data.syncAudio, trVDR("no"), trVDR("yes")));
 		if (m_data.syncAudio)
 			Add(new cMenuEditStraItem(tr("  Max. delay"), &m_data.maxDelay, 5, m_maxDelays));
-		Add(new cMenuEditBoolItem(tr(" Buffer encrypted channels (CAM)"), &m_data.cam, trVDR("no"), trVDR("yes")));
+		Add(new cMenuEditBoolItem(tr(" Tune encrypted channels"), &m_data.encrypted, trVDR("no"), trVDR("yes")));
+		if (m_data.encrypted)
+			Add(new cMenuEditBoolItem(tr("  Buffer encrypted channels (CAM)"), &m_data.cam, trVDR("no"), trVDR("yes")));
 	}
 
 	// statistics
@@ -215,6 +219,7 @@ eOSState cMenuSetupZapcache::ProcessKey(eKeys key)
 {
 	int oldEnable = m_data.enable;
 	int oldSyncAudio = m_data.syncAudio;
+	int oldEncrypted = m_data.encrypted;
 
 	eOSState state = cMenuSetupPage::ProcessKey(key);
 
@@ -231,7 +236,7 @@ eOSState cMenuSetupZapcache::ProcessKey(eKeys key)
 	}
 
 	// the shown items depend on these values
-	if (key != kNone && (oldEnable != m_data.enable || oldSyncAudio != m_data.syncAudio))
+	if (key != kNone && (oldEnable != m_data.enable || oldSyncAudio != m_data.syncAudio || oldEncrypted != m_data.encrypted))
 		Create();
 
 	return state;
@@ -252,5 +257,6 @@ void cMenuSetupZapcache::Store(void)
 	store("Release", m_pSetup->release, m_data.release);
 	store("SyncAudio", m_pSetup->syncAudio, m_data.syncAudio);
 	store("MaxDelay", m_pSetup->maxDelay, m_data.maxDelay);
+	store("Encrypted", m_pSetup->encrypted, m_data.encrypted);
 	store("Cam", m_pSetup->cam, m_data.cam);
 }

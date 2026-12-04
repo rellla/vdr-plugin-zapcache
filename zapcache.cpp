@@ -513,6 +513,7 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 {
 	int releaseSeconds = ReleaseSeconds(setup.release);
 	bool cam = setup.cam;
+	bool encrypted = setup.encrypted;
 
 	// the time of the frame corrections may be over without a correction
 	if (m_correctionWindow) {
@@ -524,9 +525,10 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 	m_syncAudio = setup.syncAudio;
 	m_maxDelayMs = MaxDelayMs(setup.maxDelay);
 
-	// tune the channels again with or without CAM
-	if (cam != m_cam) {
+	// tune the channels again with or without CAM and encrypted channels
+	if (cam != m_cam || encrypted != m_encrypted) {
 		m_cam = cam;
+		m_encrypted = encrypted;
 		Clear();
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_spliceArmed = false;
@@ -660,6 +662,27 @@ const cChannel *cZapCache::Neighbour(const cChannels *channels, const cChannel *
 		if (!c->GroupSep())
 			return c;
 	}
+}
+
+/**
+ * Check, if a channel may be tuned ahead
+ *
+ * A channel without video and audio pids isn't tuned. Encrypted channels
+ * may be excluded (zapcache.Encrypted).
+ *
+ * @param channel       channel to check (may be nullptr)
+ *
+ * @return              true, if the channel may be tuned ahead
+ */
+bool cZapCache::TuneAhead(const cChannel *channel) const
+{
+	if (!channel || (!channel->Vpid() && !channel->Apid(0) && !channel->Dpid(0)))
+		return false;
+
+	if (!m_encrypted && channel->Ca() >= CA_ENCRYPTED_MIN)
+		return false;
+
+	return true;
 }
 
 /**
@@ -902,11 +925,11 @@ void cZapCache::Prepare(int liveChannel, int previousChannel, int mode)
 				m_direction = 1;
 
 			next = Neighbour(Channels, live, m_direction);
-			if (next && !next->Vpid() && !next->Apid(0) && !next->Dpid(0))
+			if (!TuneAhead(next))
 				next = nullptr;
 
 			opposite = mode == ZAP_AHEAD_BOTH ? Neighbour(Channels, live, -m_direction) : nullptr;
-			if (opposite == next || (opposite && !opposite->Vpid() && !opposite->Apid(0) && !opposite->Dpid(0)))
+			if (opposite == next || !TuneAhead(opposite))
 				opposite = nullptr;
 
 			receivers[0] = Keep(old, ALL_RECEIVERS, next);
@@ -942,7 +965,7 @@ void cZapCache::Prepare(int liveChannel, int previousChannel, int mode)
 
 		// the live channel on the device of its transfer (with its CAM, so the CAM
 		// keeps decrypting it after the switch, until another channel needs the CAM)
-		if (mode == ZAP_AHEAD_BOTH && live && !liveReceiver) {
+		if (mode == ZAP_AHEAD_BOTH && TuneAhead(live) && !liveReceiver) {
 			cDevice *device = cTransferControl::ReceiverDevice();
 			if (device && device->IsTunedToTransponder(live)) {
 				bool cam = m_cam && live->Ca() >= CA_ENCRYPTED_MIN && device->CamSlot();
@@ -986,7 +1009,7 @@ void cZapCache::TuneEntered(int channelNum)
 	{
 		LOCK_CHANNELS_READ;
 		const cChannel *channel = Channels->GetByNumber(channelNum);
-		if (!channel || (!channel->Vpid() && !channel->Apid(0) && !channel->Dpid(0)))
+		if (!TuneAhead(channel))
 			return;
 
 		bool cam;

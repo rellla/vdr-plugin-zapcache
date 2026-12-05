@@ -443,6 +443,63 @@ void cZapCache::ChannelSelected(int channelNum)
 }
 
 /**
+ * Report a change of the data of a channel (pids, CA descriptors, transponder)
+ *
+ * The receiver of the channel is stopped and the channel is tuned again: a
+ * receiver has the old pids, and the CAM of a receiver with a CAM gets a
+ * complete CA PMT only, if the receiver gets its pids again (e.g. if VDR didn't
+ * know the CA descriptors of the channel yet, when it was tuned).
+ *
+ * Must be called by the main thread (cStatus::ChannelChange()).
+ *
+ * @param channelNum     number of the changed channel
+ */
+void cZapCache::ChannelChanged(int channelNum)
+{
+	cZapReceiver *receivers[ALL_RECEIVERS] = {};
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (!ReceiverFor(channelNum))
+			return;
+
+		for (int i = 0; i < MAX_RECEIVERS; i++) {
+			if (m_pReceivers[i] && m_pReceivers[i]->ChannelNumber() == channelNum) {
+				receivers[i] = m_pReceivers[i];
+				m_pReceivers[i] = nullptr;
+			}
+		}
+		if (m_pLive && m_pLive->ChannelNumber() == channelNum) {
+			receivers[MAX_RECEIVERS] = m_pLive;
+			m_pLive = nullptr;
+		}
+		if (m_pEntered && m_pEntered->ChannelNumber() == channelNum) {
+			receivers[MAX_RECEIVERS + 1] = m_pEntered;
+			m_pEntered = nullptr;
+		}
+
+		// its buffer doesn't fit anymore
+		if (channelNum == cDevice::CurrentChannel())
+			m_spliceArmed = false;
+
+		// tune it again
+		if (channelNum == m_enteredChannel)
+			m_enterPending = true;
+		else if (!m_enteredChannel && channelNum == m_selectedChannel)
+			m_selectPending = true;
+		else if (!m_preparePending) {
+			m_preparePending = true;
+			m_prepareTimer.Set(0);
+		}
+	}
+
+	dsyslog("zapcache: channel %d changed, tune it again", channelNum);
+
+	// detached outside the mutex (see Clear())
+	for (cZapReceiver *receiver : receivers)
+		delete receiver;
+}
+
+/**
  * Check, if a channel is received ahead (the caller holds the mutex)
  */
 bool cZapCache::HasReceivers(void) const

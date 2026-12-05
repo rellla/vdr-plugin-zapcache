@@ -64,6 +64,7 @@ public:
 
 protected:
 	virtual void ChannelSwitch(const cDevice *, int, bool);
+	virtual void ChannelChange(const cChannel *);
 	virtual void OsdChannel(const char *);
 	virtual void OsdClear(void);
 
@@ -148,6 +149,18 @@ void cPluginZapcache::ChannelSwitch(const cDevice *device, int channelNum, bool 
 		m_zapCache.ChannelSwitched(channelNum);
 	else
 		m_zapCache.ChannelSwitchStarted();
+}
+
+/**
+ * Monitor the changes of the channel data
+ *
+ * VDR reports a channel, whose pids, CA descriptors or transponder changed, so
+ * its receiver is tuned again.
+ */
+void cPluginZapcache::ChannelChange(const cChannel *channel)
+{
+	if (channel)
+		m_zapCache.ChannelChanged(channel->Number());
 }
 
 /**

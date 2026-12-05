@@ -211,6 +211,7 @@ public:
 	void ChannelSwitched(int);
 	void ChannelEntered(int);
 	void ChannelSelected(int);
+	void ChannelChanged(int);
 	void MainThreadHook(int, const sZapCacheSetup &);
 	void Clear(void);
 

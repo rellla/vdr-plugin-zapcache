@@ -147,7 +147,8 @@ private:
  * An encrypted channel is only tuned, its receiver gets no pids. With
  * zapcache.Cam its receiver gets a CAM like a recording with the lowest
  * priority, if a CAM can decrypt it on a device, which isn't used by the live
- * view or a recording (see CamDevice()). Encrypted channels and IPTV channels
+ * view or a recording (see CamDevice()). The receiver of an encrypted live
+ * channel is only tuned (see Prepare()). Encrypted channels and IPTV channels
  * may be excluded from the zap cache (see TuneAhead()).
  *
  * While a channel number is entered, the entered channel is received, too (on a
@@ -292,7 +293,7 @@ private:
 	static cDevice *FreeDevice(const cChannel *, const cDevice *);
 	static cDevice *CamDevice(const cChannel *);
 	static cDevice *TunedDevice(const cChannel *);
-	static cZapReceiver *Attach(const cChannel *, cDevice *, bool, bool = false);
+	static cZapReceiver *Attach(const cChannel *, cDevice *, bool);
 	static cZapReceiver *Keep(cZapReceiver **, int, const cChannel *);
 };
 

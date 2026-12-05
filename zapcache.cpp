@@ -837,21 +837,18 @@ int cZapCache::NumTuners(void)
  * @param channel       channel to receive
  * @param device        device for the channel
  * @param cam           a CAM of the device decrypts the channel (see CamDevice())
- * @param camHasChannel the CAM slot of the device has the pids of the channel
- *                      already (it decrypts the live channel), the tuned device
- *                      isn't switched
  *
  * @return              the receiver (nullptr, if the channel can't be received)
  */
-cZapReceiver *cZapCache::Attach(const cChannel *channel, cDevice *device, bool cam, bool camHasChannel)
+cZapReceiver *cZapCache::Attach(const cChannel *channel, cDevice *device, bool cam)
 {
-	bool switchChannel = !device->IsTunedToTransponder(channel) || (cam && !camHasChannel);
+	bool switchChannel = !device->IsTunedToTransponder(channel) || cam;
 	if (switchChannel && !device->SwitchChannel(channel, false)) {
 		dsyslog("zapcache: can't tune channel %d (%s) on device %d", channel->Number(), channel->Name(), device->DeviceNumber() + 1);
 		return nullptr;
 	}
 
-	bool tuneOnly = channel->Ca() >= CA_ENCRYPTED_MIN && !cam && !camHasChannel;
+	bool tuneOnly = channel->Ca() >= CA_ENCRYPTED_MIN && !cam;
 	cZapReceiver *receiver = new cZapReceiver(sZapChannel::FromChannel(channel), device, cam ? channel : nullptr, tuneOnly);
 	if (!device->AttachReceiver(receiver)) {
 		dsyslog("zapcache: can't attach the receiver for channel %d to device %d", channel->Number(), device->DeviceNumber() + 1);
@@ -976,14 +973,14 @@ void cZapCache::Prepare(int liveChannel, int previousChannel, int mode)
 				dsyslog("zapcache: no free device for channel %d (%s)", opposite->Number(), opposite->Name());
 		}
 
-		// the live channel on the device of its transfer (with its CAM, so the CAM
-		// keeps decrypting it after the switch, until another channel needs the CAM)
+		// The live channel on the device of its transfer. An encrypted one is only
+		// tuned: with its pids, its CAM wouldn't get them again, when VDR switches to
+		// it again on the same device (e.g. VDR retunes the live channel, when it gets
+		// its CA descriptors, and only the complete CA PMT starts the decryption).
 		if (mode == ZAP_AHEAD_BOTH && TuneAhead(live) && !liveReceiver) {
 			cDevice *device = cTransferControl::ReceiverDevice();
-			if (device && device->IsTunedToTransponder(live)) {
-				bool cam = m_cam && live->Ca() >= CA_ENCRYPTED_MIN && device->CamSlot();
-				liveReceiver = Attach(live, device, cam, true);
-			}
+			if (device && device->IsTunedToTransponder(live))
+				liveReceiver = Attach(live, device, false);
 		}
 	}
 

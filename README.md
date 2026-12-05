@@ -67,7 +67,8 @@ change for 0.5s.
 		    after a switch and a quick switch back starts with it at once (an
 		    encrypted live channel is only tuned, see zapcache.Cam).
 		The receivers of channels, which are neighbours after a channel switch,
-		too, are kept with their buffers.
+		too, are kept with their buffers. If the data of a channel changes
+		(e.g. its pids or VDR gets its CA descriptors), it is tuned again.
 
 	zapcache.Release = 2
 		Release the devices after a time without key press (and without channel

@@ -64,7 +64,8 @@ change for 0.5s.
 		    is received, too, preferably on the device, which is tuned to it
 		    already. So a switch back starts with its buffer, too. The live
 		    channel has a receiver on its device, too, so its buffer continues
-		    after a switch and a quick switch back starts with it at once.
+		    after a switch and a quick switch back starts with it at once (an
+		    encrypted live channel is only tuned, see zapcache.Cam).
 		The receivers of channels, which are neighbours after a channel switch,
 		too, are kept with their buffers.
 
@@ -109,10 +110,7 @@ change for 0.5s.
 
 	zapcache.Cam = 0
 		0 = an encrypted channel is only tuned (without its pids, so the CAM of
-		    the live view gets them after a switch to it), not buffered.
-		    Exception: with three tuners the receiver of the last live channel
-		    keeps its pids on the device of the transfer, so its CAM keeps
-		    decrypting it and a switch back starts with its buffer.
+		    the live view gets them after a switch to it), not buffered
 		1 = an encrypted channel is received with a CAM (experimental): VDR
 		    selects the device and a CAM, which can decrypt the channel, like for
 		    a recording with the lowest priority (-98). A device, which is used
@@ -123,9 +121,9 @@ change for 0.5s.
 		    decrypts one channel only (most CI+ modules), is used by the live
 		    view, if the live channel is encrypted, too. A CAM with MTD (multi
 		    transponder decryption) or several CAMs can decrypt several channels.
-		    A recording or the live view takes the CAM back at any time. With
-		    three tuners the receiver of the live channel keeps its CAM after a
-		    switch, until another channel needs it.
+		    A recording or the live view takes the CAM back at any time. The
+		    receiver of an encrypted live channel (zapcache.Tuners = 3) is only
+		    tuned, it doesn't get the CAM of the live view.
 		    With several CAMs VDR detaches a receiver, whose channel isn't
 		    decrypted within 3s, and doesn't try this CAM for the channel for
 		    15s. Some CAMs don't like the frequent channel changes, so it is off

@@ -1,6 +1,22 @@
 VDR Plugin 'zapcache' Revision History
 --------------------------------------
 
+2026-12-07: Version 0.4.0
+
+- An encrypted channel without a CAM is only tuned, its receiver gets no pids.
+  VDR tells the CAM of a device about a pid only, when the device starts to
+  receive it, so the CAM didn't decrypt the channel after a switch to it.
+- The receiver of an encrypted live channel (zapcache.Tuners = 3) is only
+  tuned, too, so the CAM gets a complete CA PMT, when VDR retunes the channel
+  after it got its CA descriptors.
+- A channel, whose data changes (pids, CA descriptors, transponder), is tuned
+  again (VDR's cStatus::ChannelChange()).
+- zapcache.Encrypted: encrypted channels may be excluded from the zap cache.
+- zapcache.Iptv: IPTV channels (source 'I') aren't tuned ahead by default
+  anymore, they may be included again.
+- If the output device doesn't ask for the splice within 0.5s after a channel
+  switch, the neighbour channels are tuned at once (instead of after 3s).
+
 2026-12-02: Version 0.3.0
 
 - Service ZapCache-Select-v1.0: a plugin with a selectable channel list or EPG

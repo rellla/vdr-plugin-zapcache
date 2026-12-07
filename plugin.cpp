@@ -24,7 +24,7 @@
 #include "zapcache.h"
 #include "zapcache_service.h"
 
-static const char *VERSION        = "0.3.0";
+static const char *VERSION        = "0.4.0";
 static const char *DESCRIPTION    = trNOOP("Tunes the neighbour channels ahead and buffers them");
 
 /**

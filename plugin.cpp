@@ -23,6 +23,7 @@
 #include "setup.h"
 #include "zapcache.h"
 #include "zapcache_service.h"
+#include "zapcache_yield_queue.h"
 
 static const char *VERSION        = "0.4.0";
 static const char *DESCRIPTION    = trNOOP("Tunes the neighbour channels ahead and buffers them");
@@ -69,6 +70,7 @@ protected:
 	virtual void OsdClear(void);
 
 private:
+	cZapYieldQueue m_yield;
 	cZapCache m_zapCache;           ///< the zap cache
 	sZapCacheSetup m_setup;         ///< the setup values (main thread only)
 	std::atomic<int> m_enabled = 1; ///< zapcache.Enable for SVDRP (the SVDRP thread doesn't read m_setup)
@@ -92,6 +94,7 @@ cPluginZapcache::~cPluginZapcache(void)
  */
 void cPluginZapcache::Stop(void)
 {
+	m_yield.Stop();
 	m_zapCache.Clear();
 }
 
@@ -117,6 +120,7 @@ void cPluginZapcache::MainThreadHook(void)
 	if (m_setup.enable && s_outputAvailable && primary && primary->Transferring())
 		mode = m_setup.tuners >= 3 && cZapCache::NumTuners() >= 3 ? cZapCache::ZAP_AHEAD_BOTH : cZapCache::ZAP_AHEAD_NEXT;
 
+	m_yield.Dispatch([this](int device) { return m_zapCache.YieldSpeculative(device); });
 	m_zapCache.MainThreadHook(mode, m_setup);
 }
 
@@ -261,6 +265,25 @@ bool cPluginZapcache::Service(const char *id, void *data)
 	if (!strcmp(id, ZAPCACHE_SELECT_V1_0)) {
 		if (data)
 			m_zapCache.ChannelSelected(*static_cast<const int *>(data));
+		return true;
+	}
+
+	if (!strcmp(id, ZAPCACHE_YIELD_V1_0)) {
+		if (data) {
+			auto *request = static_cast<ZapCacheYield_v1_0 *>(data);
+			request->released = !cThread::IsMainThread() &&
+			                    m_yield.Request(request->deviceNumber);
+		}
+		return true;
+	}
+
+	if (!strcmp(id, ZAPCACHE_SNAPSHOT_V1_0)) {
+		if (data) {
+			auto *snapshot = static_cast<ZapCacheSnapshot_v1_0 *>(data);
+			snapshot->size = m_zapCache.CopySnapshot(snapshot->channelId,
+			    snapshot->deviceNumber, snapshot->pids, snapshot->pidCount,
+			    snapshot->data, snapshot->capacity);
+		}
 		return true;
 	}
 

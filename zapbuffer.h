@@ -70,6 +70,8 @@ public:
 	void Put(const uint8_t *, int);
 	std::vector<uint8_t> Take(const uint8_t *, int64_t, int64_t, sTaken *);
 	void Reset(void);
+	// Copy the newest independent PES start and pending tail without consuming either.
+	size_t CopySnapshot(uint8_t *, size_t, const uint8_t *, size_t) const;
 
 	bool Ready(void) const { return !m_iFrames.empty(); }    ///< true, if the buffer starts with an I-frame (radio: with audio)
 	bool Radio(void) const { return m_radio; }               ///< true, if the buffer keeps a radio channel

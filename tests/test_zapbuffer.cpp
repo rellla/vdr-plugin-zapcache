@@ -387,3 +387,58 @@ TEST_CASE("cZapBuffer - a radio channel keeps the audio of the last seconds", "[
 	REQUIRE(data.size() == 31 * TS_SIZE);
 	REQUIRE(CounterAt(data, 0) == 19);
 }
+
+TEST_CASE("cZapBuffer - snapshot preserves native Take and pending order", "[zapbuffer]") {
+	cZapBuffer buffer;
+	buffer.Put(Packet(VPID, 1).data(), V | F | I);
+	buffer.Put(Packet(VPID, 2).data(), V | F | I);
+	buffer.Put(Packet(APID, 3).data(), 0);
+	const auto pending = Packet(VPID, 4);
+	std::vector<uint8_t> first(3 * TS_SIZE), second(first.size());
+	REQUIRE(buffer.CopySnapshot(first.data(), first.size(), pending.data(), pending.size()) == first.size());
+	REQUIRE(buffer.CopySnapshot(second.data(), second.size(), pending.data(), pending.size()) == second.size());
+	REQUIRE(first == second);
+	REQUIRE(CounterAt(first, 0) == 2);
+	REQUIRE(CounterAt(first, 1) == 3);
+	REQUIRE(CounterAt(first, 2) == 4);
+	REQUIRE(buffer.Ready());
+	REQUIRE(buffer.IFrames() == 2);
+	buffer.Put(pending.data(), 0);
+	REQUIRE(TakeNewest(buffer) == first);
+	REQUIRE_FALSE(buffer.Ready());
+}
+
+TEST_CASE("cZapBuffer - snapshot misses leave native buffer untouched", "[zapbuffer]") {
+	cZapBuffer buffer;
+	std::vector<uint8_t> out(2 * TS_SIZE, 0xAA);
+	const auto unchanged = out;
+	REQUIRE(buffer.CopySnapshot(out.data(), out.size(), nullptr, 0) == 0);
+	buffer.Put(Packet(VPID, 1).data(), V | F | I);
+	const auto pending = Packet(APID, 2);
+	const auto scrambled = Packet(APID, 3, -1, true);
+	REQUIRE(buffer.CopySnapshot(out.data(), TS_SIZE, pending.data(), pending.size()) == 0);
+	REQUIRE(buffer.CopySnapshot(out.data(), out.size(), scrambled.data(), scrambled.size()) == 0);
+	REQUIRE(buffer.CopySnapshot(out.data(), out.size(), pending.data(), pending.size() - 1) == 0);
+	REQUIRE(out == unchanged);
+	REQUIRE(buffer.Ready());
+	REQUIRE(TakeNewest(buffer).size() == TS_SIZE);
+}
+
+TEST_CASE("cZapBuffer - radio snapshot begins at a complete audio PES", "[zapbuffer]") {
+	cZapBuffer buffer;
+	buffer.SetRadio(true);
+	buffer.Put(Packet(APID, 1, 9000).data(), A);
+	buffer.Put(Packet(APID, 2, 18000).data(), A);
+	buffer.Put(Packet(APID, 3).data(), 0);
+	std::vector<uint8_t> out(2 * TS_SIZE);
+	REQUIRE(buffer.CopySnapshot(out.data(), out.size(), nullptr, 0) == out.size());
+	REQUIRE(CounterAt(out, 0) == 2);
+	// Native radio intentionally retains more audio when no audio threshold
+	// is supplied; the network snapshot starts at the newest complete PES.
+	REQUIRE(buffer.Ready());
+	const auto native = TakeNewest(buffer);
+	REQUIRE(native.size() == 3 * TS_SIZE);
+	REQUIRE(CounterAt(native, 0) == 1);
+	REQUIRE(std::vector<uint8_t>(native.begin() + TS_SIZE, native.end()) == out);
+	REQUIRE_FALSE(buffer.Ready());
+}

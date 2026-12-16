@@ -205,6 +205,36 @@ switch to it may start with its buffer:
 	int channelNumber = channel->Number();
 	cPluginManager::CallFirstService("ZapCache-Select-v1.0", &channelNumber);
 
+## Optional snapshot for independent receivers
+
+`ZapCache-Snapshot-v1.0` copies the newest independently decodable PES
+window plus the pending detector tail into caller-owned storage. It matches
+the exact channel ID, already attached device number and distinct nonzero
+PID set of the live receiver. A busy, missing,
+unready or oversized cache returns zero bytes without changing native splice,
+receiver ownership or statistics. Consumers must verify PID/program identity
+and exact ordered TS overlap before prepending anything to their live stream;
+a miss uses the normal live path. No new tune-ahead request is made.
+The native output interface is unchanged.
+
+## Optional handoff to independent receivers
+
+A streaming plugin which cannot attach normally because a speculative
+neighbour occupies another tuner may request `ZapCache-Yield-v1.0`.
+Use the zero-based VDR device number. Call from a non-main thread without
+VDR channel or device locks. Check the service return and the
+`released` field separately; if the service is absent or declines, keep
+the normal receiver admission behaviour.
+
+ZapCache dispatches the request on the VDR main thread. The caller waits
+at most 500 ms for the dispatch result; an already running release can
+finish after that deadline. Only ZapCache's speculative neighbour
+receivers are candidates, never the active native receiver or another
+plugin's receiver. The 700 ms hold prevents immediate speculative
+reacquisition. A release is not a reservation: the caller must repeat
+all normal VDR availability and attachment checks. The existing native
+splice and channel-selection interfaces remain unchanged.
+
 ## Tests
 
 The unit tests of the buffer use Catch2 v3:

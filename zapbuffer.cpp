@@ -262,6 +262,32 @@ std::vector<uint8_t> cZapBuffer::Take(const uint8_t *next, int64_t audioAhead, i
 	return data;
 }
 
+// The receiver serializes this read with Put/Take and supplies the pending
+// frame-detector tail in its original packet order. No partial result on miss.
+size_t cZapBuffer::CopySnapshot(uint8_t *out, size_t capacity,
+                                const uint8_t *pending, size_t pendingSize) const
+{
+	if (!out || m_iFrames.empty() || pendingSize % TS_SIZE ||
+	    (pendingSize && !pending))
+		return 0;
+
+	const size_t offset = m_iFrames.back().offset;
+	const size_t count = m_data.size() - offset;
+	if (!count || count > capacity || pendingSize > capacity - count ||
+	    count > MAX_BYTES || pendingSize > MAX_BYTES - count)
+		return 0;
+
+	for (size_t pos = 0; pos < pendingSize; pos += TS_SIZE) {
+		const uint8_t *packet = pending + pos;
+		if (packet[0] != TS_SYNC_BYTE || TsIsScrambled(packet))
+			return 0;
+	}
+	memcpy(out, m_data.data() + offset, count);
+	if (pendingSize)
+		memcpy(out + count, pending, pendingSize);
+	return count + pendingSize;
+}
+
 /**
  * Discard the buffered packets and wait for the next I-frame
  */

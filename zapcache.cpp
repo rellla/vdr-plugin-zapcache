@@ -44,6 +44,7 @@
  */
 cZapReceiver::cZapReceiver(const sZapChannel &channel, cDevice *device, const cChannel *camChannel, bool tuneOnly)
 	: cReceiver(camChannel, camChannel ? CAM_PRIORITY : MINPRIORITY),
+	  m_channelId(channel.id),
 	  m_channelNumber(channel.number),
 	  m_pDevice(device),
 	  m_vpid(channel.vpid),
@@ -82,6 +83,7 @@ sZapChannel sZapChannel::FromChannel(const cChannel *channel)
 {
 	sZapChannel c;
 
+	c.id = *channel->GetChannelID().ToString();
 	c.number = channel->Number();
 	c.name = channel->Name();
 	c.vpid = channel->Vpid();
@@ -141,6 +143,27 @@ void cZapReceiver::Info(int *frames, bool *ready)
 
 	*frames = m_buffer.Radio() ? m_buffer.AudioMs() : m_buffer.Frames();
 	*ready = m_buffer.Ready();
+}
+
+// Read only: a concurrent receiver or native splice takes precedence.
+size_t cZapReceiver::CopySnapshot(const char *channelId, int deviceNumber,
+                                  const int *pids, size_t pidCount,
+                                  uint8_t *out, size_t capacity)
+{
+	if (!channelId || m_channelId != channelId || m_tuneOnly ||
+	    !m_attached || m_pDevice->DeviceNumber() != deviceNumber)
+		return 0;
+
+	std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
+	if (!lock.owns_lock() || m_taken || !m_attached || !pids ||
+	    !pidCount || pidCount != m_pids.size() ||
+	    NumPids() != static_cast<int>(pidCount) ||
+	    !std::is_permutation(m_pids.begin(), m_pids.end(), pids))
+		return 0;
+
+	const size_t size = m_buffer.CopySnapshot(out, capacity,
+	                                         m_pending.data(), m_pending.size());
+	return m_attached ? size : 0;
 }
 
 /**
@@ -535,6 +558,32 @@ cZapReceiver *cZapCache::ReceiverFor(int channelNum) const
 	return nullptr;
 }
 
+// Keep receiver lifetime protected by the existing cache lock.
+size_t cZapCache::CopySnapshot(const char *channelId, int deviceNumber,
+                              const int *pids, size_t pidCount,
+                                  uint8_t *out, size_t capacity)
+{
+	std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
+	if (!lock.owns_lock())
+		return 0;
+
+	for (cZapReceiver *receiver : m_pReceivers) {
+		if (receiver) {
+			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, pids, pidCount, out, capacity);
+			if (size)
+				return size;
+		}
+	}
+	for (cZapReceiver *receiver : { m_pLive, m_pEntered }) {
+		if (receiver) {
+			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, pids, pidCount, out, capacity);
+			if (size)
+				return size;
+		}
+	}
+	return 0;
+}
+
 /**
  * Stop the receivers of the neighbour channels
  */
@@ -556,6 +605,49 @@ void cZapCache::Clear(void)
 	// detached outside the mutex, cDevice::Detach() waits for the receiver thread of the device
 	for (cZapReceiver *receiver : receivers)
 		delete receiver;
+}
+
+// Remove only our speculative neighbours, never the live/entered receiver
+// or a receiver owned by another plugin. Deletion remains on the VDR main
+// thread and outside the cache lock, just like Clear()/Prepare().
+bool cZapCache::YieldSpeculative(int deviceNumber)
+{
+	if (!cThread::IsMainThread() || deviceNumber < 0 ||
+	    deviceNumber >= cDevice::NumDevices())
+		return false;
+	cDevice *device = cDevice::GetDevice(deviceNumber);
+	if (!device || device == cDevice::PrimaryDevice() ||
+	    device == cDevice::ActualDevice() || device->CamSlot() ||
+	    device->Replaying() || device->Occupied() || !device->Receiving() ||
+	    device->Priority() != MINPRIORITY)
+		return false;
+
+	cZapReceiver *released[MAX_RECEIVERS] = {};
+	bool any = false;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (m_spliceArmed || (m_pLive && m_pLive->Device() == device) ||
+		    (m_pEntered && m_pEntered->Device() == device))
+			return false;
+		for (int i = 0; i < MAX_RECEIVERS; ++i) {
+			if (m_pReceivers[i] && m_pReceivers[i]->Device() == device) {
+				released[i] = m_pReceivers[i];
+				m_pReceivers[i] = nullptr;
+				any = true;
+			}
+		}
+	}
+	if (!any)
+		return false;
+	for (auto *receiver : released)
+		delete receiver;
+
+	// Leave the caller a short handoff window. Do not immediately pre-tune
+	// again in this or the next hook; pending local work resumes normally.
+	m_yieldHoldUntil = std::chrono::steady_clock::now() +
+	                   std::chrono::milliseconds(700);
+	isyslog("zapcache: yielded speculative receiver on device %d", deviceNumber + 1);
+	return true;
 }
 
 /**
@@ -643,6 +735,9 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 			return;
 		}
 	}
+
+	if (std::chrono::steady_clock::now() < m_yieldHoldUntil)
+		return;
 
 	// a key was pressed after the release, tune the channels again, but not
 	// for the keys of a menu (the next channel switch would tune them anyway)

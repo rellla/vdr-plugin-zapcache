@@ -69,10 +69,13 @@ protected:
 	virtual void OsdClear(void);
 
 private:
+	static constexpr int TRANSFER_GAP_MS = 3000; ///< max. time without a transfer, which a live channel switch takes
+
 	cZapCache m_zapCache;           ///< the zap cache
 	sZapCacheSetup m_setup;         ///< the setup values (main thread only)
 	std::atomic<int> m_enabled = 1; ///< zapcache.Enable for SVDRP (the SVDRP thread doesn't read m_setup)
 	std::atomic<int> m_svdrpEnable = -1; ///< zapcache.Enable set by SVDRP (-1: none), stored by the main thread
+	cTimeMs m_transferTimer{-1};    ///< time since the live view was in transfer mode (not set: never, main thread only)
 
 	cString Status(void);
 };
@@ -99,7 +102,9 @@ void cPluginZapcache::Stop(void)
  * Tune the neighbour channels (VDR's main thread)
  *
  * The zap cache works, while the live view is in transfer mode and the output
- * device can use it.
+ * device can use it. A live channel switch ends the transfer of the old channel,
+ * before it starts the one of the new channel (cDevice::SwitchChannel()), so a
+ * short time without a transfer keeps the receivers: the switch splices them.
  */
 void cPluginZapcache::MainThreadHook(void)
 {
@@ -114,7 +119,10 @@ void cPluginZapcache::MainThreadHook(void)
 	int mode = cZapCache::ZAP_AHEAD_OFF;
 	cDevice *primary = cDevice::PrimaryDevice();
 
-	if (m_setup.enable && s_outputAvailable && primary && primary->Transferring())
+	if (primary && primary->Transferring())
+		m_transferTimer.Set();
+
+	if (m_setup.enable && s_outputAvailable && primary && m_transferTimer.Elapsed() < TRANSFER_GAP_MS)
 		mode = m_setup.tuners >= 3 && cZapCache::NumTuners() >= 3 ? cZapCache::ZAP_AHEAD_BOTH : cZapCache::ZAP_AHEAD_NEXT;
 
 	m_zapCache.MainThreadHook(mode, m_setup);

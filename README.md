@@ -125,6 +125,12 @@ change for 0.5s.
 		    A recording or the live view takes the CAM back at any time. The
 		    receiver of an encrypted live channel (zapcache.Tuners = 3) is only
 		    tuned, it doesn't get the CAM of the live view.
+		    A device, which decrypts the channels itself (HasInternalCam(), e.g.
+		    the devices of streamdev-client or of SAT>IP plugins with the CI
+		    extension), is taken like a device with a CAM, and the receiver of an
+		    encrypted live channel buffers it there, too. The server decrypts the
+		    channel: it needs a free CAM for it, a CI of a SAT>IP server may
+		    decrypt one channel only.
 		    With several CAMs VDR detaches a receiver, whose channel isn't
 		    decrypted within 3s, and doesn't try this CAM for the channel for
 		    15s. Some CAMs don't like the frequent channel changes, so it is off
